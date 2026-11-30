@@ -194,6 +194,7 @@ td .sb{font-size:12px;color:var(--muted)}
         <option value="novo">Novo</option><option value="em_analise">Em análise</option>
         <option value="aprovado">Aprovado</option><option value="reprovado">Reprovado</option>
       </select>
+      <button class="btn ghost" id="clr">Remover filtros</button>
       <button class="btn ghost" id="rf">Atualizar</button>
       <button class="btn ghost" id="csv">Exportar CSV</button>
       <span class="cnt" id="cnt"></span>
@@ -276,6 +277,7 @@ async function load(){
   DATA=data;render();
 }
 $('#rf').onclick=load;
+$('#clr').onclick=()=>{F={q:'',status:'',tempo:'',app:''};$('#q').value='';$('#fs').value='';render()};
 
 function filtered(){
   const q=F.q.toLowerCase().replace(/\s+/g,' ').trim(),qd=q.replace(/\D/g,'');
@@ -321,7 +323,7 @@ $('#fs').onchange=e=>{F.status=e.target.value;render()};
 
 /* ---------- CSV ---------- */
 $('#csv').onclick=()=>{
-  const cols=['created_at','status','nome_completo','rg','cpf','telefone','instagram','endereco_moradia','endereco_pernoite','km_medio_dia','horario_inicio','horario_fim','apps','apps_outro','tempo_uber','categoria_black','faz_particular','outra_atividade','outra_atividade_detalhe','exp_eletrico','exp_eletrico_detalhe','contato1_nome','contato1_telefone','contato1_parentesco','contato2_nome','contato2_telefone','contato2_parentesco','notas'];
+  const cols=['created_at','status','nome_completo','rg','cpf','telefone','email','instagram','garagem','modelo_interesse','caucao_aluguel','endereco_moradia','endereco_pernoite','km_medio_dia','horario_inicio','horario_fim','apps','apps_outro','tempo_uber','categoria_black','faz_particular','outra_atividade','outra_atividade_detalhe','exp_eletrico','exp_eletrico_detalhe','contato1_nome','contato1_telefone','contato1_parentesco','contato2_nome','contato2_telefone','contato2_parentesco','notas'];
   const cell=v=>{v=Array.isArray(v)?v.join(' | '):(v??'');v=String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   const csv='﻿'+[cols.join(';'),...filtered().map(r=>cols.map(c=>cell(r[c])).join(';'))].join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
@@ -344,13 +346,13 @@ async function openDr(id){
       <div class="fld"><textarea class="in" id="eN" rows="3" placeholder="Anotações internas…">${esc(r.notas||'')}</textarea></div>
       <button class="btn block" id="eSave">Salvar</button><div class="err" id="eMsg" style="color:#1b7a4b"></div></div>
     <div class="sec"><h4>Documentos</h4><div class="docs" id="docs"><div class="empty">Carregando…</div></div></div>
-    <div class="sec"><h4>Dados pessoais</h4>${kv([['CPF',r.cpf],['RG',r.rg],['Telefone',r.telefone],['Instagram',r.instagram],['Moradia',r.endereco_moradia],['Pernoite do carro',r.endereco_pernoite]])}</div>
-    <div class="sec"><h4>Rotina</h4>${kv([['KM médio/dia',r.km_medio_dia+' km'],['Horário',r.horario_inicio+' às '+r.horario_fim],['Aplicativos',r.apps.join(', ')+(r.apps_outro?' ('+r.apps_outro+')':'')],['Tempo de Uber',r.tempo_uber],['Categoria Black',r.categoria_black],['Faz particular',r.faz_particular],['Outra atividade',r.outra_atividade+(r.outra_atividade_detalhe?' — '+r.outra_atividade_detalhe:'')],['Carro elétrico',r.exp_eletrico+(r.exp_eletrico_detalhe?' — '+r.exp_eletrico_detalhe:'')]])}</div>
+    <div class="sec"><h4>Dados pessoais</h4>${kv([['CPF',r.cpf],['RG',r.rg],['Telefone',r.telefone],['E-mail',r.email],['Instagram',r.instagram],['Moradia',r.endereco_moradia],['Pernoite do carro',r.endereco_pernoite]])}</div>
+    <div class="sec"><h4>Rotina</h4>${kv([['KM médio/dia',r.km_medio_dia+' km'],['Horário',r.horario_inicio+' às '+r.horario_fim],['Aplicativos',r.apps.join(', ')+(r.apps_outro?' ('+r.apps_outro+')':'')],['Tempo de Uber',r.tempo_uber],['Categoria Black',r.categoria_black],['Faz particular',r.faz_particular],['Possui garagem',r.garagem],['Modelo de interesse',r.modelo_interesse],['Arca com caução e aluguel',r.caucao_aluguel],['Outra atividade',r.outra_atividade+(r.outra_atividade_detalhe?' — '+r.outra_atividade_detalhe:'')],['Carro elétrico',r.exp_eletrico+(r.exp_eletrico_detalhe?' — '+r.exp_eletrico_detalhe:'')]])}</div>
     <div class="sec"><h4>Contatos de referência</h4>${kv([['Contato 1',`${r.contato1_nome} · ${r.contato1_telefone}${r.contato1_parentesco?' ('+r.contato1_parentesco+')':''}`],['Contato 2',`${r.contato2_nome} · ${r.contato2_telefone}${r.contato2_parentesco?' ('+r.contato2_parentesco+')':''}`]])}</div>`;
   $('#ov').classList.add('on');$('#dr').classList.add('on');$('#dr').setAttribute('aria-hidden','false');
   $('#eSave').onclick=saveDr;
   // documentos (URLs assinadas, expiram em 5 min)
-  const items=[['CNH',r.cnh_path],['Selfie c/ documento',r.selfie_path],['Comprovante',r.comprovante_path]];
+  const items=[['CNH',r.cnh_path],['Selfie c/ documento',r.selfie_path],['Comprovante',r.comprovante_path],...((r.prints_paths||[]).map((p,i)=>['Print '+(i+1),p]))];
   const out=await Promise.all(items.map(async([n,p])=>{
     if(!p)return `<div class="doc"><div class="th">pendente</div><div class="cp">${esc(n)}</div></div>`;
     const {data}=await sb.storage.from('documentos').createSignedUrl(p,300);
