@@ -547,7 +547,7 @@ form.addEventListener('submit',async e=>{
       const {error:pe}=await sb.storage.from('documentos').upload(pp,pf,{contentType:'image/jpeg',upsert:false});
       if(pe)throw pe;printsPaths.push(pp);
     }
-    const {error}=await sb.from('cadastros').insert({
+    const dados={
       id,
       nome_completo:val('nome_completo'),rg:val('rg'),cpf:val('cpf'),telefone:val('telefone'),
       endereco_moradia:val('endereco_moradia'),endereco_pernoite:val('endereco_pernoite'),
@@ -561,7 +561,14 @@ form.addEventListener('submit',async e=>{
       contato1_nome:val('contato1_nome'),contato1_telefone:val('contato1_telefone'),contato1_parentesco:val('contato1_parentesco')||null,
       contato2_nome:val('contato2_nome'),contato2_telefone:val('contato2_telefone'),contato2_parentesco:val('contato2_parentesco')||null,
       cnh_path:paths.cnh,selfie_path:paths.selfie||null,comprovante_path:paths.comprovante
-    });
+    };
+    const U=window.conexxaUTM||{};
+    const utm={};['utm_source','utm_medium','utm_campaign','utm_term','utm_content','ref','fbclid'].forEach(k=>{if(U[k])utm[k]=String(U[k]).slice(0,300)});
+    let {error}=await sb.from('cadastros').insert(Object.assign({},dados,utm));
+    if(error&&Object.keys(utm).length&&/utm_|fbclid|column|schema cache/i.test(error.message||'')){
+      console.warn('Colunas de UTM ainda não existem no banco; enviando sem elas.',error);
+      ({error}=await sb.from('cadastros').insert(dados));
+    }
     if(error)throw error;
     trackLead({tempo_uber:radio('tempo_uber'),categoria_black:radio('categoria_black')});
     form.style.display='none';$('.progress').style.display='none';$('#done').style.display='block';
@@ -575,6 +582,28 @@ form.addEventListener('submit',async e=>{
     console.error(err);alert('Não foi possível enviar agora. Verifique sua conexão e tente novamente.'+(err&&err.message?'\n\nDetalhe: '+err.message:''));
   }
 });
+</script>
+<script>
+(function () {
+  var KEYS = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content','ref','fbclid'];
+  var p = new URLSearchParams(location.search), d = {};
+  try { d = JSON.parse(localStorage.getItem('conexxa_utm') || '{}'); } catch (e) {}
+  if (KEYS.some(function (k) { return p.get(k); })) {
+    d = {};
+    KEYS.forEach(function (k) { if (p.get(k)) d[k] = p.get(k); });
+    try { localStorage.setItem('conexxa_utm', JSON.stringify(d)); } catch (e) {}
+  }
+  window.conexxaUTM = d;
+  function fill(f) {
+    Object.keys(d).forEach(function (k) {
+      var i = f.querySelector('input[name="' + k + '"]');
+      if (!i) { i = document.createElement('input'); i.type = 'hidden'; i.name = k; f.appendChild(i); }
+      i.value = d[k];
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('form').forEach(fill); });
+  document.addEventListener('submit', function (e) { fill(e.target); }, true);
+})();
 </script>
 </body>
 </html>
