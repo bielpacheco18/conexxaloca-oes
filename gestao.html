@@ -74,6 +74,9 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
 .tag.em_analise{background:var(--s-analise-bg);color:var(--s-analise)}
 .tag.aprovado{background:var(--s-ok-bg);color:var(--s-ok)}
 .tag.reprovado{background:var(--s-no-bg);color:var(--s-no)}
+.tag.procurando{background:#e6eefc;color:#1f4fa3}
+.tag.ja_alugou{background:#efe6fb;color:#5b2d9e}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
 
 /* distribuições */
 .dist{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
@@ -194,6 +197,11 @@ td .sb{font-size:12px;color:var(--muted)}
         <option value="novo">Novo</option><option value="em_analise">Em análise</option>
         <option value="aprovado">Aprovado</option><option value="reprovado">Reprovado</option>
       </select>
+      <select class="in" id="fa">
+        <option value="">Todas as situações de aluguel</option>
+        <option value="procurando">Está procurando</option><option value="ja_alugou">Já alugou</option>
+        <option value="sem">Sem situação marcada</option>
+      </select>
       <button class="btn ghost" id="clr">Remover filtros</button>
       <button class="btn ghost" id="rf">Atualizar</button>
       <button class="btn ghost" id="csv">Exportar CSV</button>
@@ -229,6 +237,7 @@ const CONFIG={
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ST={novo:['Novo','✦'],em_analise:['Em análise','…'],aprovado:['Aprovado','✓'],reprovado:['Reprovado','✕']};
+const AL={procurando:['Está procurando','⌕'],ja_alugou:['Já alugou','🔑']};
 const TEMPOS=['0 a 1 ano','1 a 2 anos','2 a 4 anos','Mais de 4 anos'];
 const APPS=['Uber','99','inDrive','Particular','Outro'];
 
@@ -244,7 +253,7 @@ function demoClient(){
   };
 }
 const sb=DEMO?demoClient():window.supabase.createClient(CONFIG.SUPABASE_URL||'https://invalid.local',CONFIG.SUPABASE_ANON_KEY||'x',{auth:{persistSession:true,autoRefreshToken:true}});
-let DATA=[],F={q:'',status:'',tempo:'',app:''},cur=null;
+let DATA=[],F={q:'',status:'',aluguel:'',tempo:'',app:''},cur=null;
 
 /* ---------- auth ---------- */
 async function guard(){
@@ -277,17 +286,18 @@ async function load(){
   DATA=data;render();
 }
 $('#rf').onclick=load;
-$('#clr').onclick=()=>{F={q:'',status:'',tempo:'',app:''};$('#q').value='';$('#fs').value='';render()};
+$('#clr').onclick=()=>{F={q:'',status:'',aluguel:'',tempo:'',app:''};$('#q').value='';$('#fs').value='';$('#fa').value='';render()};
 
 function filtered(){
   const q=F.q.toLowerCase().replace(/\s+/g,' ').trim(),qd=q.replace(/\D/g,'');
   return DATA.filter(r=>
-    (!F.status||r.status===F.status)&&(!F.tempo||r.tempo_uber===F.tempo)&&(!F.app||r.apps.includes(F.app))&&
+    (!F.status||r.status===F.status)&&(!F.aluguel||(F.aluguel==='sem'?!r.aluguel:r.aluguel===F.aluguel))&&(!F.tempo||r.tempo_uber===F.tempo)&&(!F.app||r.apps.includes(F.app))&&
     (!q||r.nome_completo.toLowerCase().includes(q)||(qd&&(r.cpf.replace(/\D/g,'').includes(qd)||r.telefone.replace(/\D/g,'').includes(qd))))
   );
 }
 const fmt=d=>new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
 const tag=s=>`<span class="tag ${s}"><span aria-hidden="true">${ST[s][1]}</span>${ST[s][0]}</span>`;
+const atag=a=>AL[a]?`<span class="tag ${a}"><span aria-hidden="true">${AL[a][1]}</span>${AL[a][0]}</span>`:'';
 
 function render(){
   // KPIs (contagem total, independente de filtros de busca)
@@ -307,7 +317,7 @@ function render(){
   $('#rows').innerHTML=list.map(r=>`<tr class="row" data-id="${esc(r.id)}">
     <td><div class="nm">${esc(r.nome_completo)}</div><div class="sb">${esc(r.cpf)}${r.selfie_path?'':' · <b style="color:#8a5a00">selfie pendente</b>'}</div></td>
     <td class="hm">${esc(r.telefone)}</td><td class="hm">${esc(r.tempo_uber)}</td><td class="hm">${esc(r.km_medio_dia)} km</td>
-    <td class="hm">${fmt(r.created_at)}</td><td>${tag(r.status)}</td></tr>`).join('');
+    <td class="hm">${fmt(r.created_at)}</td><td><div class="tags">${tag(r.status)}${atag(r.aluguel)}</div></td></tr>`).join('');
   $('#none').textContent=list.length?'':(DATA.length?'Nenhum cadastro com esses filtros.':'Nenhum cadastro recebido ainda.');
   $('#none').style.display=list.length?'none':'block';
   document.querySelectorAll('tr.row').forEach(t=>t.onclick=()=>openDr(t.dataset.id));
@@ -320,10 +330,11 @@ function bars(sel,labels,fn,key){
 }
 $('#q').oninput=e=>{F.q=e.target.value;render()};
 $('#fs').onchange=e=>{F.status=e.target.value;render()};
+$('#fa').onchange=e=>{F.aluguel=e.target.value;render()};
 
 /* ---------- CSV ---------- */
 $('#csv').onclick=()=>{
-  const cols=['created_at','status','nome_completo','rg','cpf','telefone','email','instagram','garagem','modelo_interesse','caucao_aluguel','endereco_moradia','endereco_pernoite','km_medio_dia','horario_inicio','horario_fim','apps','apps_outro','tempo_uber','categoria_black','faz_particular','outra_atividade','outra_atividade_detalhe','exp_eletrico','exp_eletrico_detalhe','contato1_nome','contato1_telefone','contato1_parentesco','contato2_nome','contato2_telefone','contato2_parentesco','utm_source','utm_medium','utm_campaign','utm_term','utm_content','ref','fbclid','notas'];
+  const cols=['created_at','status','aluguel','nome_completo','rg','cpf','telefone','email','instagram','garagem','modelo_interesse','caucao_aluguel','endereco_moradia','endereco_pernoite','km_medio_dia','horario_inicio','horario_fim','apps','apps_outro','tempo_uber','categoria_black','faz_particular','outra_atividade','outra_atividade_detalhe','exp_eletrico','exp_eletrico_detalhe','contato1_nome','contato1_telefone','contato1_parentesco','contato2_nome','contato2_telefone','contato2_parentesco','utm_source','utm_medium','utm_campaign','utm_term','utm_content','ref','fbclid','notas'];
   const cell=v=>{v=Array.isArray(v)?v.join(' | '):(v??'');v=String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   const csv='﻿'+[cols.join(';'),...filtered().map(r=>cols.map(c=>cell(r[c])).join(';'))].join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
@@ -343,6 +354,7 @@ async function openDr(id){
       ${r.selfie_path?'':`<a class="btn ghost" href="${esc(waLink(r.telefone))}?text=${encodeURIComponent('Olá, '+r.nome_completo.split(' ')[0]+'! Aqui é da Conexxa Locações. Para concluir seu cadastro, pode nos enviar uma foto sua segurando seu documento (CNH ou RG)?')}" target="_blank" rel="noopener">Pedir selfie</a>`}${igLink(r.instagram)}<a class="btn ghost" href="tel:${esc(r.telefone.replace(/\D/g,''))}">Ligar</a></div></div>
     <div class="sec"><h4>Status e anotações</h4>
       <div class="fld"><select class="in" id="eS">${Object.keys(ST).map(s=>`<option value="${s}" ${r.status===s?'selected':''}>${ST[s][0]}</option>`).join('')}</select></div>
+      <div class="fld"><select class="in" id="eA" aria-label="Situação de aluguel"><option value="">Situação de aluguel: não marcada</option>${Object.keys(AL).map(a=>`<option value="${a}" ${r.aluguel===a?'selected':''}>${AL[a][0]}</option>`).join('')}</select></div>
       <div class="fld"><textarea class="in" id="eN" rows="3" placeholder="Anotações internas…">${esc(r.notas||'')}</textarea></div>
       <button class="btn block" id="eSave">Salvar</button><div class="err" id="eMsg" style="color:#1b7a4b"></div></div>
     <div class="sec"><h4>Documentos</h4><div class="docs" id="docs"><div class="empty">Carregando…</div></div></div>
@@ -365,7 +377,7 @@ async function openDr(id){
 }
 async function saveDr(){
   const b=$('#eSave');b.disabled=true;
-  const patch={status:$('#eS').value,notas:$('#eN').value.trim()||null};
+  const patch={status:$('#eS').value,aluguel:$('#eA').value||null,notas:$('#eN').value.trim()||null};
   const {error}=await sb.from('cadastros').update(patch).eq('id',cur.id);
   b.disabled=false;
   if(error){$('#eMsg').style.color='#b3261e';$('#eMsg').textContent='Erro ao salvar: '+error.message;return}

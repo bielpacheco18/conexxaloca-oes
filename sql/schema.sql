@@ -10,6 +10,7 @@ create table if not exists public.cadastros (
   status                text not null default 'novo'
                         check (status in ('novo','em_analise','aprovado','reprovado')),
   notas                 text,
+  aluguel               text check (aluguel in ('procurando','ja_alugou')),
 
   nome_completo         text not null check (char_length(nome_completo) between 3 and 150),
   rg                    text not null check (char_length(rg) between 4 and 30),
@@ -78,9 +79,9 @@ alter table public.cadastros enable row level security;
 drop policy if exists "form_insere" on public.cadastros;
 create policy "form_insere" on public.cadastros
   for insert to anon
-  with check (status = 'novo' and notas is null);
+  with check (status = 'novo' and notas is null and aluguel is null);
 
--- Admin: ler e atualizar (status / notas). Sem delete.
+-- Admin: ler e atualizar (status / aluguel / notas). Sem delete.
 drop policy if exists "admin_le" on public.cadastros;
 create policy "admin_le" on public.cadastros
   for select to authenticated using (public.is_admin());
